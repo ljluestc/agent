@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YOLO Agent Chess AI Demo - Self-Training Multi-Agent System</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #1e1e1e 0%, #2d2d2d 100%);
+            color: #ffffff;
+            overflow-x: hidden;
+        }
+
+        .header {
+            background: linear-gradient(90deg, #0d7377 0%, #14a085 100%);
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        .header h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .header p {
+            font-size: 1.2em;
+            opacity: 0.9;
+        }
+
+        .main-container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            padding: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .panel {
+            background: #2d2d2d;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+            border: 1px solid #444;
+        }
+
+        .chess-board {
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            gap: 2px;
+            background: #8B4513;
+            padding: 10px;
+            border-radius: 8px;
+            margin: 20px 0;
+        }
+
+        .chess-square {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2em;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 4px;
+        }
+
+        .chess-square.light {
+            background: #f0d9b5;
+        }
+
+        .chess-square.dark {
+            background: #b58863;
+        }
+
+        .chess-square:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 15px rgba(255, 255, 255, 0.3);
+        }
+
+        .chess-square.selected {
+            background: #4CAF50 !important;
+            box-shadow: 0 0 20px rgba(76, 175, 80, 0.8);
+        }
+
+        .chess-square.possible-move {
+            background: #81C784 !important;
+            box-shadow: 0 0 10px rgba(129, 199, 132, 0.6);
+        }
+
+        .cursor-interface {
+            background: #1e1e1e;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+            border-left: 4px solid #0d7377;
+        }
+
+        .cursor-message {
+            background: #2d2d2d;
+            padding: 10px;
+            margin: 5px 0;
+            border-radius: 6px;
+            border-left: 3px solid #4CAF50;
+        }
+
+        .cursor-message.user {
+            border-left-color: #2196F3;
+        }
+
+        .cursor-message.assistant {
+            border-left-color: #FF9800;
+        }
+
+        .terminal {
+            background: #000;
+            color: #00ff00;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            height: 300px;
+            overflow-y: auto;
+            margin: 10px 0;
+        }
+
+        .terminal-line {
+            margin: 2px 0;
+            white-space: pre-wrap;
+        }
+
+        .terminal-line.error {
+            color: #ff4444;
+        }
+
+        .terminal-line.success {
+            color: #44ff44;
+        }
+
+        .terminal-line.warning {
+            color: #ffaa44;
+        }
+
+        .test-results {
+            background: #1e1e1e;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+
+        .test-item {
+            display: flex;
+            align-items: center;
+            padding: 8px;
+            margin: 5px 0;
+            border-radius: 4px;
+            background: #2d2d2d;
+        }
+
+        .test-item.passing {
+            background: #1b5e20;
+            border-left: 4px solid #4CAF50;
+        }
+
+        .test-item.failing {
+            background: #b71c1c;
+            border-left: 4px solid #f44336;
+        }
+
+        .test-status {
+            margin-right: 10px;
+            font-weight: bold;
+        }
+
+        .controls {
+            display: flex;
+            gap: 10px;
+            margin: 20px 0;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(45deg, #0d7377, #14a085);
+            color: white;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(13, 115, 119, 0.4);
+        }
+
+        .btn-success {
+            background: linear-gradient(45deg, #4CAF50, #45a049);
+            color: white;
+        }
+
+        .btn-danger {
+            background: linear-gradient(45deg, #f44336, #d32f2f);
+            color: white;
+        }
+
+        .btn-warning {
+            background: linear-gradient(45deg, #FF9800, #f57c00);
+            color: white;
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+
+        .status-bar {
+            background: #1e1e1e;
+            padding: 15px;
+            border-radius: 8px;
+            margin: 10px 0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .status-indicator {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .status-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+        }
+
+        .status-dot.running {
+            background: #4CAF50;
+        }
+
+        .status-dot.stopped {
+            background: #f44336;
+        }
+
+        .status-dot.training {
+            background: #FF9800;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
+
+        .metrics {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        .metric-card {
+            background: #2d2d2d;
+            padding: 15px;
+            border-radius: 8px;
+            text-align: center;
+            border: 1px solid #444;
+        }
+
+        .metric-value {
+            font-size: 2em;
+            font-weight: bold;
+            color: #4CAF50;
+            margin-bottom: 5px;
+        }
+
+        .metric-label {
+            font-size: 0.9em;
+            color: #888;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .file-tree {
+            background: #1e1e1e;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+        }
+
+        .file-item {
+            padding: 2px 0;
+            cursor: pointer;
+            transition: color 0.3s ease;
+        }
+
+        .file-item:hover {
+            color: #4CAF50;
+        }
+
+        .file-item.modified {
+            color: #FF9800;
+        }
+
+        .file-item.added {
+            color: #4CAF50;
+        }
+
+        .file-item.deleted {
+            color: #f44336;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 8px;
+            background: #2d2d2d;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #45a049);
+            transition: width 0.3s ease;
+            border-radius: 4px;
+        }
+
+        .agent-conversation {
+            max-height: 400px;
+            overflow-y: auto;
+            background: #1e1e1e;
+            border-radius: 8px;
+            padding: 15px;
+            margin: 10px 0;
+        }
+
+        .agent-message {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 6px;
+            border-left: 4px solid #0d7377;
+        }
+
+        .agent-message.agent1 {
+            background: #2d2d2d;
+            border-left-color: #4CAF50;
+        }
+
+        .agent-message.agent2 {
+            background: #2d2d2d;
+            border-left-color: #FF9800;
+        }
+
+        .agent-message.system {
+            background: #1e1e1e;
+            border-left-color: #2196F3;
+        }
+
+        .auto-accept-panel {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            width: 300px;
+            background: #2d2d2d;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+            z-index: 1000;
+            border: 1px solid #444;
+        }
+
+        .auto-accept-panel h3 {
+            color: #4CAF50;
+            margin-bottom: 10px;
+            text-align: center;
+        }
+
+        .auto-accept-status {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin: 10px 0;
+        }
+
+        .auto-accept-stats {
+            font-size: 0.9em;
+            color: #888;
+            margin: 5px 0;
+        }
+
+        @media (max-width: 768px) {
+            .main-container {
+                grid-template-columns: 1fr;
+            }
+            
+            .auto-accept-panel {
+                position: relative;
+                width: 100%;
+                margin: 20px 0;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🤖 YOLO Agent Chess AI Demo</h1>
+        <p>Self-Training Multi-Agent System with Cursor Integration</p>
+    </div>
+
+    <!-- Auto-Accept Control Panel -->
+    <div class="auto-accept-panel">
+        <h3>🎯 Auto-Accept Control</h3>
+        <div class="auto-accept-status">
+            <div class="status-dot stopped" id="autoAcceptStatus"></div>
+            <span id="autoAcceptText">Stopped</span>
+        </div>
+        <div class="auto-accept-stats">
+            <div>Total Clicks: <span id="totalClicks">0</span></div>
+            <div>Time Saved: <span id="timeSaved">0s</span></div>
+            <div>Files Modified: <span id="filesModified">0</span></div>
+        </div>
+        <div class="controls">
+            <button class="btn btn-primary" id="startAutoAccept">Start</button>
+            <button class="btn btn-danger" id="stopAutoAccept">Stop</button>
+            <button class="btn btn-warning" id="toggleDebug">Debug</button>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <!-- Chess Game Panel -->
+        <div class="panel">
+            <h2>♟️ Chess Game Engine</h2>
+            <div class="status-bar">
+                <div class="status-indicator">
+                    <div class="status-dot stopped" id="gameStatus"></div>
+                    <span id="gameStatusText">Ready to Start</span>
+                </div>
+                <div id="currentPlayer">White to Move</div>
+            </div>
+            
+            <div class="chess-board" id="chessBoard">
+                <!-- Chess board will be generated by JavaScript -->
+            </div>
+            
+            <div class="metrics">
+                <div class="metric-card">
+                    <div class="metric-value" id="gamesPlayed">0</div>
+                    <div class="metric-label">Games Played</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="wins">0</div>
+                    <div class="metric-label">Wins</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="draws">0</div>
+                    <div class="metric-label">Draws</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="losses">0</div>
+                    <div class="metric-label">Losses</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Cursor Interface Panel -->
+        <div class="panel">
+            <h2>💬 Cursor Self-Conversation</h2>
+            <div class="cursor-interface">
+                <div class="cursor-message user">
+                    <strong>User:</strong> Create a multi-agent chess AI system that can train itself through self-play and improve over time.
+                </div>
+                <div class="cursor-message assistant" id="cursorResponse">
+                    <strong>Assistant:</strong> I'll help you create a comprehensive multi-agent chess AI system. Let me start by setting up the basic structure...
+                </div>
+            </div>
+            
+            <div class="agent-conversation" id="agentConversation">
+                <div class="agent-message system">
+                    <strong>System:</strong> Initializing multi-agent chess AI training environment...
+                </div>
+            </div>
+        </div>
+
+        <!-- Terminal Panel -->
+        <div class="panel">
+            <h2>🖥️ Terminal Output</h2>
+            <div class="terminal" id="terminal">
+                <div class="terminal-line">$ npm init -y</div>
+                <div class="terminal-line success">✓ Package.json created successfully</div>
+                <div class="terminal-line">$ npm install chess.js</div>
+                <div class="terminal-line success">✓ chess.js installed</div>
+                <div class="terminal-line">$ npm install @tensorflow/tfjs-node</div>
+                <div class="terminal-line success">✓ TensorFlow.js installed</div>
+                <div class="terminal-line">$ npm test</div>
+                <div class="terminal-line warning">⚠ Running tests...</div>
+            </div>
+        </div>
+
+        <!-- Test Results Panel -->
+        <div class="panel">
+            <h2>🧪 Test Results</h2>
+            <div class="test-results" id="testResults">
+                <div class="test-item failing">
+                    <span class="test-status">❌</span>
+                    <span>Chess board initialization</span>
+                </div>
+                <div class="test-item failing">
+                    <span class="test-status">❌</span>
+                    <span>Move validation</span>
+                </div>
+                <div class="test-item failing">
+                    <span class="test-status">❌</span>
+                    <span>AI agent creation</span>
+                </div>
+                <div class="test-item failing">
+                    <span class="test-status">❌</span>
+                    <span>Self-play training</span>
+                </div>
+                <div class="test-item failing">
+                    <span class="test-status">❌</span>
+                    <span>Performance evaluation</span>
+                </div>
+            </div>
+            
+            <div class="progress-bar">
+                <div class="progress-fill" id="testProgress" style="width: 0%"></div>
+            </div>
+            
+            <div class="controls">
+                <button class="btn btn-primary" id="runTests">Run Tests</button>
+                <button class="btn btn-success" id="autoFix">Auto-Fix All</button>
+                <button class="btn btn-warning" id="resetTests">Reset</button>
+            </div>
+        </div>
+
+        <!-- File Management Panel -->
+        <div class="panel">
+            <h2>📁 Project Files</h2>
+            <div class="file-tree" id="fileTree">
+                <div class="file-item">📁 chess-ai-project/</div>
+                <div class="file-item">  📄 package.json</div>
+                <div class="file-item added">  📄 chess-engine.js</div>
+                <div class="file-item added">  📄 ai-agent.js</div>
+                <div class="file-item added">  📄 training-manager.js</div>
+                <div class="file-item added">  📄 test-suite.js</div>
+                <div class="file-item">  📁 src/</div>
+                <div class="file-item">    📄 index.js</div>
+                <div class="file-item">    📄 utils.js</div>
+                <div class="file-item">  📁 tests/</div>
+                <div class="file-item">    📄 chess.test.js</div>
+                <div class="file-item">    📄 ai.test.js</div>
+                <div class="file-item">    📄 training.test.js</div>
+            </div>
+        </div>
+
+        <!-- Analytics Panel -->
+        <div class="panel">
+            <h2>📊 Training Analytics</h2>
+            <div class="metrics">
+                <div class="metric-card">
+                    <div class="metric-value" id="trainingEpochs">0</div>
+                    <div class="metric-label">Training Epochs</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="aiWins">0</div>
+                    <div class="metric-label">AI Wins</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="avgGameLength">0</div>
+                    <div class="metric-label">Avg Game Length</div>
+                </div>
+                <div class="metric-card">
+                    <div class="metric-value" id="improvementRate">0%</div>
+                    <div class="metric-label">Improvement Rate</div>
+                </div>
+            </div>
+            
+            <div class="status-bar">
+                <div>Training Status: <span id="trainingStatus">Not Started</span></div>
+                <div>Next Action: <span id="nextAction">Initialize Agents</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="test.js"></script>
+    <script src="chess-demo.js"></script>
+</body>
+</html>
